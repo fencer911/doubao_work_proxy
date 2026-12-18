@@ -1,0 +1,823 @@
+openapi: 3.1.0
+info:
+  title: Doubao Work HTTP Media Adapter
+  version: 2026.10.22
+  description: >-
+    Local synchronous adapter for Doubao Work image, video, and audio generation,
+    plus an OpenAI-compatible text chat endpoint. HTTP 200 does not imply
+    generation success; inspect status and errors.
+servers:
+  - url: http://192.168.0.130:8765
+  - url: http://127.0.0.1:8765
+paths:
+  /health:
+    get:
+      operationId: health
+      summary: Check the local adapter process
+      responses:
+        "200":
+          description: Adapter process information
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/reference-images:
+    post:
+      operationId: uploadReferenceImage
+      summary: Upload a reference image
+      description: >-
+        Upload raw PNG, JPEG, or WebP bytes. The returned attachment object must
+        be passed unchanged in reference_images when generating image or video.
+      security:
+        - bearerAuth: []
+        - {}
+      parameters:
+        - name: filename
+          in: query
+          required: true
+          schema:
+            type: string
+          example: reference.png
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Uploaded attachment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReferenceImageUploadResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "504":
+          $ref: "#/components/responses/Timeout"
+  /v1/images/generations:
+    post:
+      operationId: generateImage
+      summary: Generate an image
+      security:
+        - bearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImageGenerationRequest"
+      responses:
+        "200":
+          description: Completed adapter operation; inspect status for business success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Busy"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "504":
+          $ref: "#/components/responses/Timeout"
+  /v1/videos/generations:
+    post:
+      operationId: generateVideo
+      summary: Generate a video and handle generation confirmation
+      security:
+        - bearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoGenerationRequest"
+      responses:
+        "200":
+          description: Completed adapter operation; require status=succeeded and video_urls
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Busy"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "504":
+          $ref: "#/components/responses/Timeout"
+  /v1/audio/generations:
+    post:
+      operationId: generateAudio
+      summary: Generate audio from text and optional reference audio (Seed Audio 1.0)
+      security:
+        - bearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AudioGenerationRequest"
+      responses:
+        "200":
+          description: Completed adapter operation; require status=succeeded and media_urls
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Busy"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "504":
+          $ref: "#/components/responses/Timeout"
+  /v1/chat/completions:
+    post:
+      operationId: createChatCompletion
+      summary: OpenAI-compatible text chat completion
+      description: >-
+        Stateless text chat backed by Doubao Work /chat/completion. System and
+        history messages are flattened into one upstream prompt. Set stream=true
+        for an OpenAI-compatible text/event-stream response ending with [DONE].
+      security:
+        - bearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatCompletionRequest"
+      responses:
+        "200":
+          description: >-
+            Chat completion JSON, or an SSE stream when stream=true. A stream
+            may contain an error object followed by [DONE].
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatCompletionResponse"
+            text/event-stream:
+              schema:
+                type: string
+                description: >-
+                  Lines of `data: <JSON>` chat.completion.chunk objects, then
+                  `data: [DONE]`.
+        "400":
+          $ref: "#/components/responses/ChatBadRequest"
+        "401":
+          $ref: "#/components/responses/ChatUnauthorized"
+        "409":
+          $ref: "#/components/responses/ChatBusy"
+        "500":
+          $ref: "#/components/responses/ChatInternalError"
+        "504":
+          $ref: "#/components/responses/ChatTimeout"
+  /v1/videos/play-info:
+    post:
+      operationId: getVideoPlayInfo
+      summary: Resolve an upstream video id
+      description: The upstream JSON object is returned without schema normalization.
+      security:
+        - bearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayInfoRequest"
+      responses:
+        "200":
+          description: Upstream play-info response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "504":
+          $ref: "#/components/responses/Timeout"
+  /v1/probe:
+    post:
+      operationId: probe
+      summary: Probe the signed upstream transport and session
+      security:
+        - bearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+            example: {}
+      responses:
+        "200":
+          description: Probe result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProbeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "504":
+          $ref: "#/components/responses/Timeout"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Required only when DOUBAO_PROXY_TOKEN is configured.
+  responses:
+    BadRequest:
+      description: Invalid request, local configuration, signature, or upstream protocol
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Missing or incorrect local proxy token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: unauthorized
+    NotFound:
+      description: Route not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: not found
+    Busy:
+      description: Another generation is already active in this process
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: another generation is active
+            type: busy
+            code: account_busy
+    Timeout:
+      description: Upstream or media polling timeout
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: generation timed out
+            type: timeout
+            code: upstream_timeout
+    InternalError:
+      description: Unexpected local exception
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ChatBadRequest:
+      description: Invalid messages, stream flag, configuration, or upstream protocol
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ChatErrorResponse"
+    ChatUnauthorized:
+      description: Missing or incorrect local proxy token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ChatErrorResponse"
+          example:
+            error:
+              message: unauthorized
+              type: authentication_error
+    ChatBusy:
+      description: Account chat concurrency is full; retry later
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ChatErrorResponse"
+          example:
+            error:
+              message: account chat capacity is full
+              type: rate_limit_error
+              code: account_busy
+    ChatTimeout:
+      description: Upstream timeout
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ChatErrorResponse"
+    ChatInternalError:
+      description: Unexpected local exception
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ChatErrorResponse"
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - ok
+        - transport
+        - generation_mode
+      properties:
+        ok:
+          type: boolean
+          const: true
+        transport:
+          type: string
+          example: http
+        generation_mode:
+          type: string
+          example: protocol
+      additionalProperties: false
+    ImageGenerationRequest:
+      type: object
+      required:
+        - prompt
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+        model:
+          type: string
+        style:
+          type: string
+        ratio:
+          type: string
+          examples:
+            - "1:1"
+        resolution:
+          type: string
+          examples:
+            - 2k
+        reference_images:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ReferenceImage"
+      additionalProperties: true
+    VideoGenerationRequest:
+      type: object
+      required:
+        - prompt
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+        model:
+          type: string
+          examples:
+            - seedance_2.5
+        ratio:
+          type: string
+          examples:
+            - "16:9"
+        duration:
+          type: integer
+          description: 4–30 秒；-1 表示自动：有参考视频时对齐输入视频时长，否则由模型自选。
+          examples:
+            - 5
+            - -1
+        resolution:
+          type: string
+          examples:
+            - 720p
+        camera_movement:
+          type: string
+        reference_images:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ReferenceImage"
+      additionalProperties: true
+    AudioGenerationRequest:
+      type: object
+      required:
+        - text_prompt
+      properties:
+        model:
+          type: string
+          description: Model identifier; defaults to seed-audio-1.0.
+        text_prompt:
+          type: string
+          maxLength: 3000
+          description: >-
+            Audio description kept verbatim: lines, narration, ambience, SFX,
+            music, or a composite scene. Multi-role dialogue uses
+            `Role: "line"` segments in one prompt. Reference audio is cited as
+            `@音频N`.
+        prompt:
+          type: string
+          description: Alias for text_prompt.
+        input:
+          type: string
+          description: Alias for text_prompt.
+        references:
+          type: array
+          maxItems: 3
+          description: >-
+            Reference audio items. audio_url/audio_data are uploaded as Doubao
+            conversation attachments; speaker becomes a voice hint in the prompt.
+          items:
+            $ref: "#/components/schemas/AudioReference"
+        audio_config:
+          $ref: "#/components/schemas/AudioConfig"
+        duration:
+          type: integer
+          minimum: 1
+          maximum: 120
+          description: Compatibility field; target duration in seconds.
+      additionalProperties: true
+    AudioReference:
+      type: object
+      description: >-
+        Exactly one of speaker, audio_data, audio_url. Audio inputs accept
+        wav/mp3/pcm/ogg_opus, up to 10 MiB and 30 seconds each.
+      properties:
+        speaker:
+          type: string
+          description: Built-in voice identifier, sent as a prompt voice hint.
+        audio_data:
+          type: string
+          description: Base64 or Base64 data URL audio payload.
+        audio_url:
+          type: string
+          description: http(s) audio URL.
+      additionalProperties: false
+    AudioConfig:
+      type: object
+      properties:
+        format:
+          type: string
+          enum: [wav]
+          description: The Seed Audio skill delivers wav only; other values return 400.
+        sample_rate:
+          type: integer
+          description: Sent as a prompt hint; actual output rate is decided upstream.
+        speech_rate:
+          type: number
+          description: Speech rate hint; negative is slower.
+        loudness_rate:
+          type: number
+          description: Loudness hint.
+        pitch_rate:
+          type: number
+          description: Pitch hint.
+        enable_subtitle:
+          type: boolean
+          description: Not supported; true returns 400.
+      additionalProperties: false
+    ReferenceImage:
+      type: object
+      description: Attachment returned by POST /v1/reference-images; pass it back unchanged.
+      required:
+        - type
+        - identifier
+        - image
+        - upload_status
+      properties:
+        type:
+          type: integer
+          const: 1
+        identifier:
+          type: string
+        image:
+          type: object
+          required:
+            - name
+            - uri
+          properties:
+            name:
+              type: string
+            uri:
+              type: string
+            image_ori:
+              type: object
+              additionalProperties: true
+          additionalProperties: true
+        parse_state:
+          type: integer
+        review_state:
+          type: integer
+        upload_status:
+          type: integer
+          const: 1
+        progress:
+          type: integer
+      additionalProperties: true
+    ReferenceImageUploadResponse:
+      type: object
+      required:
+        - attachment
+        - filename
+        - size
+      properties:
+        attachment:
+          $ref: "#/components/schemas/ReferenceImage"
+        filename:
+          type: string
+        size:
+          type: integer
+          minimum: 1
+          maximum: 20971520
+      additionalProperties: false
+    PlayInfoRequest:
+      type: object
+      required:
+        - vid
+      properties:
+        vid:
+          type: string
+          minLength: 1
+      additionalProperties: true
+    GenerationResponse:
+      type: object
+      required:
+        - status
+        - finished
+        - kind
+        - events
+        - urls
+        - media_urls
+        - video_urls
+        - media_ids
+        - texts
+        - errors
+      properties:
+        status:
+          type: string
+          enum:
+            - succeeded
+            - failed
+            - completed_without_media
+            - pending
+        finished:
+          type: boolean
+        kind:
+          type: string
+          enum:
+            - image
+            - video
+            - audio
+        events:
+          type: object
+          additionalProperties:
+            type: integer
+        urls:
+          type: array
+          items:
+            type: string
+        media_urls:
+          type: array
+          items:
+            type: string
+        video_urls:
+          type: array
+          items:
+            type: string
+        audio_urls:
+          type: array
+          items:
+            type: string
+        media_ids:
+          type: array
+          items:
+            type: string
+        texts:
+          type: array
+          items:
+            type: string
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        confirmations:
+          type: integer
+          minimum: 0
+        general_agent:
+          type: object
+          additionalProperties: true
+        tool_local:
+          type: object
+          additionalProperties: true
+        chain_polls:
+          type: integer
+          minimum: 0
+        local_files:
+          type: array
+          items:
+            type: string
+        play_info:
+          type: object
+          additionalProperties: true
+        last_event_id:
+          type:
+            - string
+            - "null"
+      additionalProperties: true
+    ProbeResponse:
+      type: object
+      required:
+        - ok
+        - transport
+        - generation_mode
+        - top_level_keys
+      properties:
+        ok:
+          type: boolean
+          const: true
+        transport:
+          type: string
+        generation_mode:
+          type: string
+        top_level_keys:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+        type:
+          type: string
+      additionalProperties: true
+    ChatMessage:
+      type: object
+      required:
+        - role
+        - content
+      properties:
+        role:
+          type: string
+          enum:
+            - system
+            - user
+            - assistant
+        content:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: object
+                required:
+                  - type
+                  - text
+                properties:
+                  type:
+                    type: string
+                    enum:
+                      - text
+                      - input_text
+                  text:
+                    type: string
+                additionalProperties: true
+      additionalProperties: true
+    ChatCompletionRequest:
+      type: object
+      required:
+        - messages
+      properties:
+        model:
+          type: string
+          default: doubao-work
+          description: Echoed back in the response; does not switch upstream models.
+        messages:
+          type: array
+          minItems: 1
+          description: Requires at least one user message; text content only.
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        stream:
+          type: boolean
+          default: false
+      additionalProperties: true
+    ChatCompletionResponse:
+      type: object
+      required:
+        - id
+        - object
+        - created
+        - model
+        - choices
+      properties:
+        id:
+          type: string
+          example: chatcmpl-0123456789abcdef
+        object:
+          type: string
+          const: chat.completion
+        created:
+          type: integer
+        model:
+          type: string
+        choices:
+          type: array
+          items:
+            type: object
+            required:
+              - index
+              - message
+              - finish_reason
+            properties:
+              index:
+                type: integer
+              message:
+                type: object
+                required:
+                  - role
+                  - content
+                properties:
+                  role:
+                    type: string
+                    const: assistant
+                  content:
+                    type: string
+                additionalProperties: true
+              finish_reason:
+                type: string
+                const: stop
+            additionalProperties: true
+        usage:
+          type: object
+          description: Upstream does not report tokens; all counters are zero.
+          properties:
+            prompt_tokens:
+              type: integer
+            completion_tokens:
+              type: integer
+            total_tokens:
+              type: integer
+          additionalProperties: true
+      additionalProperties: true
+    ChatErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - message
+            - type
+          properties:
+            message:
+              type: string
+            type:
+              type: string
+            code:
+              type: string
+          additionalProperties: true
+      additionalProperties: false

@@ -1,0 +1,15 @@
+# The parent repository ignores directories named scripts and tests.
+!scripts/
+!tests/
+.env
+.venv/
+work/
+gateway.json
+runtime/*
+!runtime/.gitkeep
+*.private.*
+scripts/accounts.private.json
+captures/
+__pycache__/
+*.py[cod]
+.DS_Store

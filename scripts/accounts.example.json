@@ -1,0 +1,21 @@
+{
+  "mode": "token",
+  "concurrency": 4,
+  "timeout_ms": 120000,
+  "device_identity": {
+    "mode": "derived",
+    "secret_file": "/secure/doubao-device-namespace.key"
+  },
+  "accounts": [
+    {
+      "name": "account-a",
+      "cdp_url": "http://127.0.0.1:9222",
+      "output_dir": "runtime/accounts/account-a"
+    },
+    {
+      "name": "account-b",
+      "cdp_url": "http://127.0.0.1:9232",
+      "output_dir": "runtime/accounts/account-b"
+    }
+  ]
+}

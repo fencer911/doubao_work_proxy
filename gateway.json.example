@@ -1,0 +1,30 @@
+{
+  "api_keys": ["sk-replace-me"],
+  "model_mapping": {
+    "doubao-seedream-5-0": "seedream_5.0_pro",
+    "doubao-seedance-2-5": "seedance_2.5"
+  },
+  "models": {
+    "image": ["seedream_5.0_pro", "seedream_5.5", "seedream_5.0_flash", "seedream_4.5"],
+    "video": ["seedance_2.5", "seedance_2.0"],
+    "audio": ["seed-audio-1.0"]
+  },
+  "chat_models": [
+    {"name": "默认模型", "model_item_key": ""},
+    {"name": "自动", "model_item_key": "9", "item_id": "9", "mode_id": "3", "reasoning_effort": "8"},
+    {"name": "示例：客户端里选中的模型", "model_item_key": "12263429378", "item_id": "10001", "mode_id": "3", "reasoning_effort": "5"}
+  ],
+  "accounts": [
+    {
+      "name": "account-a",
+      "runtime_dir": "runtime",
+      "concurrency": 4,
+      "execution_environment": ""
+    },
+    {
+      "name": "account-b",
+      "runtime_dir": "runtime-other",
+      "concurrency": 4
+    }
+  ]
+}

@@ -1,0 +1,1187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doubao Work Gateway Playground</title>
+<style>
+* { box-sizing:border-box; }
+body { margin:0; padding:20px 24px 60px; background:#10151b; color:#dce3ea; font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif; }
+h1 { font-size:18px; margin:0; }
+.sub { color:#8b98a5; font-size:12px; margin:2px 0 14px; }
+.wrap { max-width:980px; margin:0 auto; }
+.panel { background:#1a2129; border:1px solid #2c3642; border-radius:10px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+label { display:block; font-size:12px; color:#8b98a5; margin:10px 0 4px; }
+input[type=text], input[type=password], input[type=number], select, textarea { width:100%; background:#0f1419; border:1px solid #2c3642; border-radius:6px; color:#dce3ea; padding:7px 9px; font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; }
+textarea { resize:vertical; min-height:60px; font-family:Consolas,monospace; }
+button { background:#2f6fed; border:0; color:#fff; border-radius:6px; padding:8px 16px; font-size:13px; cursor:pointer; }
+button:hover { background:#3f7cf5; }
+button.ghost { background:#26303b; }
+button.danger { background:#a03030; }
+button:disabled { opacity:.5; cursor:not-allowed; }
+.tabs { display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap; }
+.tabs button { background:#26303b; }
+.tabs button.active { background:#2f6fed; }
+.pill { display:inline-block; padding:2px 10px; border-radius:99px; font-size:12px; background:#26303b; color:#8b98a5; }
+.pill.ok { background:rgba(63,185,111,.15); color:#3fb96f; }
+.badge { display:inline-block; padding:2px 10px; border-radius:6px; font-size:12px; font-weight:600; }
+.badge.succeeded { background:rgba(63,185,111,.15); color:#3fb96f; }
+.badge.failed { background:rgba(224,82,82,.15); color:#e05252; }
+.badge.completed_without_media { background:rgba(224,162,60,.15); color:#e0a23c; }
+.badge.pending { background:rgba(76,141,255,.15); color:#4c8dff; }
+.muted { color:#8b98a5; font-size:12px; }
+pre { background:#0f1419; border:1px solid #2c3642; border-radius:6px; padding:10px; overflow:auto; max-height:340px; font-size:12px; }
+img.result { max-width:100%; border-radius:8px; margin:6px 0; display:block; }
+video.result, audio.result { width:100%; margin:6px 0; }
+.url { word-break:break-all; font-size:12px; color:#7fb0ff; }
+.err-item { color:#e05252; font-size:12px; word-break:break-all; }
+.text-item { color:#c3ccd6; font-size:12px; }
+.tabpane { display:none; }
+.tabpane.active { display:block; }
+.hidden { display:none !important; }
+.field2 { display:flex; gap:10px; } .field2 > div { flex:1; }
+.statusline { margin-top:10px; font-size:12px; color:#8b98a5; min-height:18px; }
+.oktext { color:#3fb96f; font-size:12px; }
+.errtext { color:#e05252; font-size:12px; }
+.chat-text { white-space:pre-wrap; word-break:break-word; background:#0f1419; border:1px solid #2c3642; border-radius:8px; padding:12px; font-size:14px; line-height:1.7; min-height:24px; }
+.chat-usage { color:#8b98a5; font-size:12px; margin-top:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" style="justify-content:space-between">
+    <div>
+      <h1>Doubao Work Gateway Playground</h1>
+      <div class="sub">豆包工作网关 · Ark 风格接口 · 本机访问无需 API key</div>
+    </div>
+    <span id="health" class="pill">健康检查中…</span>
+  </div>
+
+  <div class="panel">
+    <div class="field2">
+      <div>
+        <label>Base URL</label>
+        <input type="text" id="base" placeholder="http://127.0.0.1:8766">
+      </div>
+      <div>
+        <label>鉴权</label>
+        <div class="muted" style="line-height:1.6;padding:7px 0">本机（回环地址）访问免 API key，直接调用即可；从其他机器访问时需在请求头带 <code>Authorization: Bearer &lt;api key&gt;</code>（gateway.json 的 api_keys）。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="field2">
+      <div>
+        <label>执行环境（随本页请求下发）</label>
+        <select id="exec_env">
+          <option value="">不指定（按账号配置 / 自动）</option>
+          <option value="local">本地电脑 local</option>
+          <option value="cloud">云电脑 cloud</option>
+        </select>
+      </div>
+      <div>
+        <label>说明</label>
+        <div class="muted" style="line-height:1.5">通过 <code>X-Doubao-Execution-Environment</code> 请求头下发，优先级高于账号级 <code>execution_environment</code> 配置；不选则按账号配置执行。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button data-tab="image" class="active">生图</button>
+    <button data-tab="video">生视频</button>
+    <button data-tab="audio">生音频</button>
+    <button data-tab="chat">对话</button>
+    <button data-tab="tools">工具</button>
+  </div>
+
+  <div class="panel tabpane active" id="pane-image">
+    <div class="field2">
+      <div><label>请求模式</label>
+        <select id="img_mode">
+          <option value="form" selected>UI 模式（表单拼接请求体）</option>
+          <option value="raw">request_body 模式（原样发送 JSON）</option>
+        </select>
+      </div>
+    </div>
+    <div id="img_form_wrap">
+      <label>提示词 prompt *</label>
+      <textarea id="img_prompt" placeholder="透明蓝色玻璃杯放在白色桌面上，柔和自然光，不要文字和水印"></textarea>
+      <div class="field2">
+        <div><label>比例 ratio</label>
+          <select id="img_ratio"><option value="">不传</option><option selected>1:1</option><option>4:3</option><option>3:4</option><option>16:9</option><option>9:16</option><option>21:9</option></select></div>
+        <div><label>分辨率 resolution</label>
+          <select id="img_res"><option value="">不传</option><option selected>2k</option><option>1k</option><option>4k</option></select></div>
+      </div>
+      <div class="field2">
+        <div><label>模型 model（可选，来自 GET /v1/models，经网关 model_mapping 映射）</label>
+          <select id="img_model"></select>
+          <input type="text" id="img_model_custom" class="hidden" placeholder="自定义模型名" style="margin-top:6px"></div>
+        <div><label>风格 style（可选）</label><input type="text" id="img_style" placeholder="摄影"></div>
+      </div>
+      <label>参考图（可选；选择图片后点「读取为参考图」，以 data URL 形式随请求的 images 字段发送，由网关上传；在「生视频」页签同步为首帧/视觉参考）</label>
+      <div class="row" style="margin-top:4px">
+        <input type="file" id="reffile" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" style="flex:1;min-width:200px">
+        <button id="ref_go" class="ghost" type="button">读取为参考图</button>
+      </div>
+      <div class="statusline">本页已读取参考图 <span id="ref_count">0</span> 个（仅保存在当前页面内存中；也可直接在下方粘贴图片 URL）</div>
+      <textarea id="img_refs" placeholder="[]"></textarea>
+      <pre id="ref_out" style="display:none"></pre>
+      <label>附加 JSON（可选，最后合并进请求体，可覆盖以上字段；已上传的附件可写在 reference_images）</label>
+      <textarea id="img_extra" placeholder="{}"></textarea>
+    </div>
+    <div id="img_raw_wrap" class="hidden">
+      <label>request_body *（原样发送，不做字段校验；支持 // 与 /* */ 注释）</label>
+      <textarea id="img_raw" style="min-height:220px" spellcheck="false">{
+  "prompt": "透明蓝色玻璃杯放在白色桌面上，柔和自然光，不要文字和水印",
+  "model": "seedream_5.0_pro",
+  "ratio": "1:1",
+  "resolution": "2k"
+}</textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="img_raw_sync" class="ghost" type="button">从 UI 模式填充</button>
+        <button id="img_raw_example" class="ghost" type="button">重置为示例</button>
+        <span class="muted">发送前会去掉注释；参考图写在 images（图片 URL 或 data: URL），size 可写 1024x1024 / 2K</span>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="img_go">生成图片</button>
+      <span class="muted">POST /v1/images/generations · 同步长请求，通常 1-3 分钟</span>
+    </div>
+  </div>
+
+  <div class="panel tabpane" id="pane-video">
+    <div class="field2">
+      <div><label>请求模式</label>
+        <select id="vid_mode">
+          <option value="form" selected>UI 模式（表单拼接请求体）</option>
+          <option value="raw">request_body 模式（原样发送 JSON）</option>
+        </select>
+      </div>
+    </div>
+    <div id="vid_form_wrap">
+      <label>提示词 prompt *</label>
+      <textarea id="vid_prompt" placeholder="蓝色金属保温杯放在白色桌面上，镜头缓慢环绕，柔和自然光"></textarea>
+      <div class="field2">
+        <div><label>模型 model</label>
+          <select id="vid_model"></select>
+          <input type="text" id="vid_model_custom" class="hidden" placeholder="自定义模型名" style="margin-top:6px"></div>
+        <div><label>镜头运动 camera_movement（可选）</label><input type="text" id="vid_camera" placeholder="缓慢环绕"></div>
+      </div>
+      <div class="field2">
+        <div><label>比例 ratio</label>
+          <select id="vid_ratio"><option value="">不传</option><option selected>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option></select></div>
+        <div><label>时长 duration（秒；文生/图生视频 5-30，带参考视频/音频 4-15）</label><input type="number" id="vid_duration" min="4" max="30" step="1" value="5"></div>
+        <div><label>分辨率 resolution</label>
+          <select id="vid_res"><option value="">不传</option><option selected>720p</option><option>480p</option><option>1080p</option></select></div>
+      </div>
+      <label>参考图（可选；「生图」页签读取的图片会自动同步到这里，也可手工粘贴图片 URL / data URL；第 1 张作为首帧）</label>
+      <textarea id="vid_refs" placeholder="[]"></textarea>
+      <label>附加 JSON（可选；参考视频/音频写 reference_media，如 {"media_type":"video","role":"reference_video","url":"asset://..."}）</label>
+      <textarea id="vid_extra" placeholder="{}"></textarea>
+    </div>
+    <div id="vid_raw_wrap" class="hidden">
+      <label>request_body *（原样发送，不做字段校验；支持 // 与 /* */ 注释）</label>
+      <textarea id="vid_raw" style="min-height:260px" spellcheck="false">{
+  "prompt": "蓝色金属保温杯放在白色桌面上，镜头缓慢环绕，柔和自然光",
+  "model": "seedance_2.5",
+  "ratio": "16:9",
+  "duration": 5,
+  "resolution": "720p"
+}</textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="vid_raw_example" class="ghost" type="button">重置为示例</button>
+        <span class="muted">发送前会去掉注释；参考图写在 image/images，参考视频/音频写在 reference_media 或 Ark content[]</span>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="vid_go">生成视频</button>
+      <span class="muted">POST /v1/videos/generations · 视频可能需要数分钟；浏览器对长时间无响应的请求可能强制中断，届时请改用 CLI</span>
+    </div>
+  </div>
+
+  <div class="panel tabpane" id="pane-audio">
+    <div class="field2">
+      <div><label>请求模式</label>
+        <select id="aud_mode">
+          <option value="form" selected>UI 模式（表单拼接请求体）</option>
+          <option value="raw">request_body 模式（原样发送 JSON）</option>
+        </select>
+      </div>
+    </div>
+    <div id="aud_form_wrap">
+      <label>音频描述 text_prompt *（台词、旁白、环境声、音效、背景音乐；多角色对话用 角色："台词" 形式；参考音频用 @音频1 引用）</label>
+      <textarea id="aud_prompt" placeholder='沉稳的中年男性，语速缓慢，像在念独白："那一年，我第一次见到海"'></textarea>
+      <div class="field2">
+        <div><label>模型 model（可选，来自 GET /v1/models）</label>
+          <select id="aud_model"></select>
+          <input type="text" id="aud_model_custom" class="hidden" placeholder="自定义模型名" style="margin-top:6px"></div>
+      </div>
+      <label>参考音频文件（可选，最多 3 个，每个 ≤10 MiB；wav / mp3 / pcm / ogg / opus，按选择顺序对应 @音频1、@音频2…）</label>
+      <input type="file" id="aud_files" multiple accept=".wav,.mp3,.pcm,.ogg,.opus,audio/wav,audio/x-wav,audio/mpeg,audio/ogg,audio/opus,audio/pcm">
+      <div class="muted" id="aud_files_summary" style="margin-top:4px">未选择参考音频。</div>
+      <div class="field2">
+        <div><label>时长 duration（1-120 秒，兼容字段，留空由模型决定）</label><input type="number" id="aud_duration" min="1" max="120" step="1" placeholder="自动"></div>
+      </div>
+      <label>附加 JSON（可选：references / audio_config）</label>
+      <textarea id="aud_extra" placeholder='{"references":[{"audio_url":"https://example.test/voice.wav"}],"audio_config":{"format":"wav"}}'></textarea>
+    </div>
+    <div id="aud_raw_wrap" class="hidden">
+      <label>request_body *（原样发送，不做字段校验；支持 // 与 /* */ 注释）</label>
+      <textarea id="aud_raw" style="min-height:220px" spellcheck="false">{
+  "text_prompt": "使用 @音频1 的音色，沉稳缓慢地念白：\"那一年，我第一次见到海\"",
+  "references": [
+    {"audio_url": "https://example.test/voice.wav"}
+  ],
+  "audio_config": {"format": "wav", "speech_rate": -10}
+}</textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="aud_raw_example" class="ghost" type="button">重置为示例</button>
+        <span class="muted">发送前会去掉注释；请求体内容与「请求体」回显完全一致</span>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="aud_go">生成音频</button>
+      <span class="muted">POST /v1/audio/generations · Seed Audio 1.0</span>
+    </div>
+  </div>
+
+  <div class="panel tabpane" id="pane-chat">
+    <div class="field2">
+      <div><label>请求模式</label>
+        <select id="chat_mode">
+          <option value="form" selected>UI 模式（表单拼接请求体）</option>
+          <option value="raw">request_body 模式（原样发送 JSON）</option>
+        </select>
+      </div>
+    </div>
+    <div id="chat_form_wrap">
+      <div class="field2">
+        <div><label>模型 model（可选，来自 GET /v1/models，经网关 model_mapping 映射）</label>
+          <select id="chat_model"></select>
+          <input type="text" id="chat_model_custom" class="hidden" placeholder="自定义模型名" style="margin-top:6px"></div>
+        <div><label>输出模式</label>
+          <select id="chat_stream"><option value="true" selected>流式 stream=true</option><option value="false">非流式 stream=false</option></select></div>
+      </div>
+      <label>系统提示 system（可选）</label>
+      <textarea id="chat_system" placeholder="你是一个简洁的中文助手。"></textarea>
+      <label>用户消息 user *</label>
+      <textarea id="chat_prompt" placeholder="用三句话介绍豆包工作多媒体适配器。"></textarea>
+      <label>附加 JSON（可选，最后合并进 OpenAI 请求体）</label>
+      <textarea id="chat_extra" placeholder="{}"></textarea>
+    </div>
+    <div id="chat_raw_wrap" class="hidden">
+      <label>request_body *（原样发送，不做字段校验；支持 // 与 /* */ 注释）</label>
+      <textarea id="chat_raw" style="min-height:220px" spellcheck="false">{
+  "model": "doubao-work",
+  "messages": [
+    { "role": "system", "content": "你是一个简洁的中文助手。" },
+    { "role": "user", "content": "用三句话介绍豆包工作多媒体适配器。" }
+  ],
+  "stream": false
+}</textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="chat_raw_example" class="ghost" type="button">重置为示例</button>
+        <span class="muted">发送前会去掉注释；stream=true 时按 SSE 流式渲染</span>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="chat_go">发送对话</button>
+      <span class="muted">POST /v1/chat/completions · OpenAI 兼容，流式返回 chat.completion.chunk</span>
+    </div>
+  </div>
+
+  <div class="panel tabpane" id="pane-tools">
+    <div class="row">
+      <button id="health_go" class="ghost">健康检查 GET /health</button>
+      <button id="models_go" class="ghost">模型列表 GET /models</button>
+      <span class="muted">查看账号池快照与可用模型</span>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="task_go" class="ghost">创建异步视频任务</button>
+      <span class="muted">POST /v1/contents/generations/tasks（用「生视频」页签表单）→ 每 3 秒轮询 GET …/tasks/{id} 直到 succeeded / failed</span>
+    </div>
+  </div>
+
+  <div class="panel" id="result" style="display:none">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <span id="r_path" class="muted"></span>
+        <span id="r_env" class="muted"></span>
+        <span id="r_http" class="muted"></span>
+        <span id="r_badge" class="badge pending"></span>
+        <span id="r_elapsed" class="muted"></span>
+      </div>
+      <div class="row">
+        <button id="r_copy" class="ghost">复制 JSON</button>
+        <button id="r_cancel" class="danger" style="display:none">取消</button>
+      </div>
+    </div>
+    <div id="r_content" style="margin-top:10px"></div>
+    <details style="margin-top:10px" id="r_request_box">
+      <summary class="muted">请求体</summary>
+      <pre id="r_request"></pre>
+    </details>
+    <details style="margin-top:10px">
+      <summary class="muted">原始响应 JSON</summary>
+      <pre id="r_raw"></pre>
+    </details>
+  </div>
+
+  <div class="statusline" id="status"></div>
+</div>
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var BASE_KEY = "doubao_ui_base";
+var ENV_KEY = "doubao_ui_exec_env";
+var ENV_LABELS = { local:"本地电脑", cloud:"云电脑", other:"其他" };
+var currentCtrl = null;
+var elapsedTimer = null;
+var startTs = 0;
+var attachments = [];   // 参考图（图片 URL 或 data: URL 字符串），随请求的 images / image 字段发送
+var AUDIO_REF_MAX_FILES = 3;
+var AUDIO_REF_MAX_BYTES = 10 * 1024 * 1024;
+var IMAGE_REF_MAX_BYTES = 20 * 1024 * 1024;
+var PREVIEW_MAX_CHARS = 20000;
+
+function baseUrl(){
+  var v = $("base").value.trim();
+  while (v.charAt(v.length-1) === "/") v = v.slice(0, -1);
+  return v;
+}
+function execEnv(){ return $("exec_env").value; }
+function applyEnvHeader(headers){
+  var env = execEnv();
+  if (env) headers["X-Doubao-Execution-Environment"] = env;
+  return headers;
+}
+function showRequestEnv(){
+  var env = execEnv();
+  $("r_env").textContent = "执行环境：" + (ENV_LABELS[env] || "不指定（按账号配置 / 自动）");
+}
+function saveEnv(){
+  try { localStorage.setItem(ENV_KEY, execEnv()); } catch(e){}
+}
+function saveAuth(){
+  try { localStorage.setItem(BASE_KEY, $("base").value.trim()); } catch(e){}
+}
+
+// 模型下拉：从 GET /v1/models 按 kind 填充；选「自定义…」时显示文本框。
+var MODEL_FIELDS = [
+  { select:"img_model",  custom:"img_model_custom",  kind:"image", fallback:"seedream_5.0_pro" },
+  { select:"vid_model",  custom:"vid_model_custom",  kind:"video", fallback:"seedance_2.5" },
+  { select:"aud_model",  custom:"aud_model_custom",  kind:"audio", fallback:"seed-audio-1.0" },
+  { select:"chat_model", custom:"chat_model_custom", kind:"chat",  fallback:"doubao-work" }
+];
+var MODEL_KEY = "doubao_ui_model_";
+
+function fillModelSelect(field, names){
+  var select = $(field.select);
+  select.textContent = "";
+  var list = names.length ? names : [field.fallback];
+  list.forEach(function(name){
+    var option = document.createElement("option");
+    option.value = name; option.textContent = name;
+    select.appendChild(option);
+  });
+  var custom = document.createElement("option");
+  custom.value = "__custom__"; custom.textContent = "自定义…";
+  select.appendChild(custom);
+  var saved = "";
+  try { saved = localStorage.getItem(MODEL_KEY + field.select) || ""; } catch(e){}
+  var initial = list.indexOf(saved) >= 0 ? saved : (list.indexOf(field.fallback) >= 0 ? field.fallback : list[0]);
+  select.value = saved === "__custom__" ? "__custom__" : initial;
+  toggleModelCustom(field);
+}
+function toggleModelCustom(field){
+  var isCustom = $(field.select).value === "__custom__";
+  $(field.custom).classList.toggle("hidden", !isCustom);
+  if (isCustom) $(field.custom).focus();
+}
+function modelValue(field){
+  var select = $(field.select);
+  if (select.value === "__custom__") return $(field.custom).value.trim();
+  return select.value;
+}
+function loadModels(){
+  fetch(baseUrl() + "/v1/models").then(function(r){ return r.json(); }).then(function(j){
+    var byKind = {};
+    (j.data || []).forEach(function(m){ (byKind[m.kind || "chat"] = byKind[m.kind || "chat"] || []).push(m.id); });
+    MODEL_FIELDS.forEach(function(field){ fillModelSelect(field, byKind[field.kind] || []); });
+  }).catch(function(){
+    MODEL_FIELDS.forEach(function(field){ fillModelSelect(field, []); });
+  });
+}
+MODEL_FIELDS.forEach(function(field){
+  $(field.select).addEventListener("change", function(){
+    toggleModelCustom(field);
+    try { localStorage.setItem(MODEL_KEY + field.select, $(field.select).value); } catch(e){}
+  });
+});
+function setStatus(text){ $("status").textContent = text; }
+function addIf(body, key, value){
+  if (value === null || value === undefined) return;
+  if (typeof value === "string" && value.trim() === "") return;
+  body[key] = value;
+}
+function parseJSONText(text, label, fallback){
+  var t = (text || "").trim();
+  if (!t) return fallback;
+  try { return JSON.parse(t); } catch(e){ throw new Error(label + " JSON 解析失败: " + String(e.message)); }
+}
+function refsArray(text){
+  var v = parseJSONText(text, "参考图", []);
+  if (!Array.isArray(v)) throw new Error("参考图必须是 JSON 数组（图片 URL 或 data: URL 字符串）");
+  return v;
+}
+function mergeExtra(body, text){
+  var extra = parseJSONText(text, "附加 JSON", null);
+  if (extra === null) return;
+  if (typeof extra !== "object" || Array.isArray(extra)) throw new Error("附加 JSON 必须是对象");
+  Object.keys(extra).forEach(function(k){ body[k] = extra[k]; });
+}
+
+// 浏览器端把图片读成 data URL；网关的 images / image 字段直接接受 data: URL，自动上传为参考图。
+function readImageAsDataUrl(file){
+  return new Promise(function(resolve, reject){
+    var reader = new FileReader();
+    reader.onload = function(){ resolve(String(reader.result || "")); };
+    reader.onerror = function(){ reject(new Error("读取参考图失败: " + file.name)); };
+    reader.readAsDataURL(file);
+  });
+}
+
+// 逐字符扫描，避免误删字符串内部的 // 片段（如 URL）。
+function stripJsonComments(text){
+  var out = "", inString = false, escaped = false, inLine = false, inBlock = false;
+  for (var i = 0; i < text.length; i++) {
+    var ch = text.charAt(i), next = text.charAt(i + 1);
+    if (inLine) {
+      if (ch === "\n" || ch === "\r") { inLine = false; out += ch; }
+      continue;
+    }
+    if (inBlock) {
+      if (ch === "*" && next === "/") { inBlock = false; i++; }
+      else if (ch === "\n" || ch === "\r") out += ch;
+      continue;
+    }
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; continue; }
+    if (ch === "/" && next === "/") { inLine = true; i++; continue; }
+    if (ch === "/" && next === "*") { inBlock = true; i++; continue; }
+    out += ch;
+  }
+  if (inBlock) throw new Error("JSON 中的 /* */ 注释没有闭合");
+  return out;
+}
+
+function isRawMode(modeId){
+  var select = $(modeId);
+  return !!(select && select.value === "raw");
+}
+
+function parseRawBody(textareaId){
+  var raw = $(textareaId).value.trim();
+  if (!raw) throw new Error("请填写 request_body");
+  var parsed;
+  try { parsed = JSON.parse(stripJsonComments(raw)); }
+  catch(e){ throw new Error("request_body 不是合法 JSON: " + e.message); }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("request_body 必须是 JSON 对象");
+  }
+  return parsed;
+}
+
+var rawExamples = {};
+var REQUEST_MODES = [
+  { mode:"img_mode", form:"img_form_wrap", raw:"img_raw_wrap", textarea:"img_raw", reset:"img_raw_example" },
+  { mode:"vid_mode", form:"vid_form_wrap", raw:"vid_raw_wrap", textarea:"vid_raw", reset:"vid_raw_example" },
+  { mode:"aud_mode", form:"aud_form_wrap", raw:"aud_raw_wrap", textarea:"aud_raw", reset:"aud_raw_example" },
+  { mode:"chat_mode", form:"chat_form_wrap", raw:"chat_raw_wrap", textarea:"chat_raw", reset:"chat_raw_example" }
+];
+
+var imgRawTouched = false;
+
+function syncImageRawFromForm(force){
+  if (!force && imgRawTouched) return false;
+  var body;
+  try { body = imageBody(); } catch(e){ return false; }
+  $("img_raw").value = JSON.stringify(body, null, 2);
+  imgRawTouched = false;
+  setStatus("已用 UI 模式内容填充 request_body（含 reference_images）");
+  return true;
+}
+
+function syncRequestMode(item){
+  var raw = isRawMode(item.mode);
+  $(item.form).classList.toggle("hidden", raw);
+  $(item.raw).classList.toggle("hidden", !raw);
+  // 生图页签切到 request_body 时，把 UI 模式（含上传的参考图附件）灌进文本框；
+  // 手工改过就不覆盖，避免吃掉用户的编辑。
+  if (raw && item.textarea === "img_raw" && !imgRawTouched) syncImageRawFromForm(false);
+}
+
+function setRequestPreview(body){
+  var text = "";
+  if (typeof body === "string") text = body;
+  else if (body) text = JSON.stringify(body, null, 2);
+  if (text.length > PREVIEW_MAX_CHARS) {
+    text = text.slice(0, PREVIEW_MAX_CHARS) + "\n…（预览已截断，实际发送 " + text.length + " 字符）";
+  }
+  $("r_request").textContent = text;
+  $("r_request_box").classList.toggle("hidden", !text);
+}
+
+function audioFileMime(file){
+  var name = String(file.name || "").toLowerCase();
+  if (/\.wav$/.test(name)) return "audio/wav";
+  if (/\.mp3$/.test(name)) return "audio/mpeg";
+  if (/\.pcm$/.test(name)) return "audio/pcm";
+  if (/\.ogg$/.test(name)) return "audio/ogg";
+  if (/\.opus$/.test(name)) return "audio/opus";
+  return String(file.type || "");
+}
+
+function readFileAsDataUrl(file){
+  return new Promise(function(resolve, reject){
+    var reader = new FileReader();
+    reader.onload = function(){ resolve(String(reader.result || "")); };
+    reader.onerror = function(){ reject(new Error("读取参考音频失败: " + file.name)); };
+    reader.readAsDataURL(file);
+  });
+}
+
+function collectAudioFileRefs(){
+  var input = $("aud_files");
+  var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
+  if (files.length > AUDIO_REF_MAX_FILES) {
+    return Promise.reject(new Error("参考音频最多 " + AUDIO_REF_MAX_FILES + " 个"));
+  }
+  var refs = [];
+  var chain = Promise.resolve();
+  files.forEach(function(file){
+    chain = chain.then(function(){
+      if (file.size > AUDIO_REF_MAX_BYTES) {
+        throw new Error("参考音频 " + file.name + " 超过 10 MiB");
+      }
+      return readFileAsDataUrl(file).then(function(dataUrl){
+        var comma = dataUrl.indexOf(",");
+        var payload = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+        if (!payload) throw new Error("参考音频 " + file.name + " 读取为空");
+        // 统一写成 data URL：pcm 等没有魔数的格式需要 MIME 才能被适配器识别。
+        var mime = audioFileMime(file);
+        refs.push({ audio_data: mime ? "data:" + mime + ";base64," + payload : payload });
+      });
+    });
+  });
+  return chain.then(function(){ return refs; });
+}
+
+function renderAudioFileSummary(){
+  var input = $("aud_files");
+  var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
+  var el = $("aud_files_summary");
+  if (!files.length) { el.textContent = "未选择参考音频。"; return; }
+  var total = files.reduce(function(sum, file){ return sum + file.size; }, 0);
+  el.textContent = "已选 " + files.length + " 个：" +
+    files.map(function(file){ return file.name; }).join("、") +
+    "（合计 " + (total / 1024 / 1024).toFixed(2) + " MiB）";
+}
+
+function pingHealth(){
+  var pill = $("health");
+  fetch(baseUrl() + "/health").then(function(r){ return r.json(); }).then(function(j){
+    pill.className = "pill ok";
+    var accounts = j.accounts || [];
+    var slots = accounts.reduce(function(sum, a){ return sum + (a.concurrency || 0); }, 0);
+    pill.textContent = "网关正常 · 账号 " + accounts.length + " 个（并发 " + slots + "）· " +
+      (j.auth_required ? "本机免 key / 远程需 key" : "未启用鉴权");
+  }).catch(function(){
+    pill.className = "pill";
+    pill.textContent = "健康检查失败";
+  });
+}
+
+var SUBMIT_IDS = ["img_go","vid_go","aud_go","chat_go","ref_go","health_go","models_go","task_go"];
+function setBusy(busy){
+  SUBMIT_IDS.forEach(function(id){ $(id).disabled = busy; });
+  $("r_cancel").style.display = busy ? "" : "none";
+}
+
+function showResult(){
+  $("result").style.display = "";
+  $("r_badge").textContent = "";
+  $("r_content").textContent = "";
+  $("r_raw").textContent = "";
+  $("r_request").textContent = "";
+  $("r_request_box").classList.add("hidden");
+  $("r_http").textContent = "";
+  $("r_env").textContent = "";
+  $("r_elapsed").textContent = "";
+}
+
+function renderSimple(text){
+  var div = document.createElement("div");
+  div.className = "err-item";
+  div.textContent = text;
+  $("r_content").appendChild(div);
+}
+
+var STATUS_LABELS = { succeeded:"成功", failed:"失败", completed_without_media:"完成但无媒体", pending:"进行中",
+  queued:"排队中", running:"生成中", canceled:"已取消" };
+
+function renderMedia(data, container){
+  var added = 0;
+  function mediaUrl(item){
+    if (typeof item === "string") return item;
+    if (item && typeof item === "object") return item.url || item.b64_json || "";
+  }
+  // Ark 结构：images/audio 的 data[]（按 URL 后缀区分音频与图片）；video 的 content.video_url
+  var items = Array.isArray(data.data) ? data.data : [];
+  var kind = data.kind || (data.content && data.content.video_url ? "video" : "");
+  items.forEach(function(item){
+    if (item && item.b64_json) {
+      var bi = document.createElement("img");
+      bi.className = "result"; bi.src = "data:image/png;base64," + item.b64_json;
+      container.appendChild(bi); added++;
+      return;
+    }
+    var url = mediaUrl(item);
+    if (!url) return;
+    if (/\.(wav|mp3|pcm|ogg|opus)(\?|$)/i.test(url)) {
+      var a = document.createElement("audio");
+      a.className = "result"; a.controls = true; a.src = url;
+      container.appendChild(a); added++;
+    } else {
+      var im = document.createElement("img");
+      im.className = "result"; im.src = url;
+      container.appendChild(im); added++;
+    }
+    var u = document.createElement("div"); u.className = "url"; u.textContent = url; container.appendChild(u);
+  });
+  var content = data.content || {};
+  if (content.video_url) {
+    var v = document.createElement("video");
+    v.className = "result"; v.controls = true; v.src = content.video_url;
+    container.appendChild(v); added++;
+    var vu = document.createElement("div"); vu.className = "url"; vu.textContent = content.video_url; container.appendChild(vu);
+  }
+  if (content.last_frame_url) {
+    var lf = document.createElement("img");
+    lf.className = "result"; lf.src = content.last_frame_url;
+    container.appendChild(lf); added++;
+    var lu = document.createElement("div"); lu.className = "url"; lu.textContent = content.last_frame_url; container.appendChild(lu);
+  }
+  // 兼容适配器原始结构（raw 模式或 doubao_work 扩展）
+  var vids = data.video_urls || [];
+  vids.forEach(function(u){
+    var v = document.createElement("video");
+    v.className = "result"; v.controls = true; v.src = u;
+    container.appendChild(v); added++;
+  });
+  var auds = (data.audio_urls && data.audio_urls.length) ? data.audio_urls : [];
+  auds.forEach(function(u){
+    var a = document.createElement("audio");
+    a.className = "result"; a.controls = true; a.src = u;
+    container.appendChild(a); added++;
+  });
+  if (kind === "image") {
+    (data.media_urls || []).forEach(function(u){
+      var im = document.createElement("img");
+      im.className = "result"; im.src = u;
+      container.appendChild(im); added++;
+    });
+  }
+  if (data.video_meta && typeof data.video_meta === "object") {
+    var meta = document.createElement("div");
+    meta.className = "muted";
+    meta.textContent = "video_meta: " + JSON.stringify(data.video_meta);
+    container.appendChild(meta);
+  }
+  if (!added && (kind === "image" || kind === "video" || kind === "audio" || items.length)) {
+    var m = document.createElement("div");
+    m.className = "muted";
+    m.textContent = "响应中没有媒体 URL";
+    container.appendChild(m);
+  }
+}
+
+function renderResponse(method, path, httpStatus, data, rawText){
+  $("r_path").textContent = method + " " + path;
+  $("r_http").textContent = "HTTP " + httpStatus;
+  var content = $("r_content");
+  content.textContent = "";
+  if (data === null || typeof data !== "object") {
+    $("r_badge").textContent = "非 JSON 响应";
+    $("r_badge").className = "badge failed";
+    renderSimple((rawText || "").slice(0, 2000));
+    $("r_raw").textContent = rawText || "";
+    return;
+  }
+  // 网关统一错误体 {"error":{"code","message"}}
+  if (data.error && !data.data && !data.choices) {
+    var err = data.error;
+    var code = typeof err === "object" ? (err.code || "") : "";
+    var message = typeof err === "string" ? err : (err.message || JSON.stringify(err));
+    $("r_badge").textContent = "失败" + (code ? "（" + code + "）" : "");
+    $("r_badge").className = "badge failed";
+    renderSimple(message);
+    $("r_raw").textContent = JSON.stringify(data, null, 2);
+    return;
+  }
+  var st = data.status || "";
+  if (!st && (data.ok === true || data.data || data.choices || data.object === "list")) st = "succeeded";
+  if (data.execution_environment) {
+    var env = data.execution_environment;
+    var envCode = typeof env === "string" ? env : (env.code || "");
+    $("r_env").textContent = "执行环境：" + (ENV_LABELS[envCode] || envCode || "已记录") + "（实际）";
+  }
+  $("r_badge").textContent = STATUS_LABELS[st] || (st || "未知状态");
+  $("r_badge").className = "badge " + (st === "succeeded" ? "succeeded" : (st === "failed" ? "failed" : "pending"));
+  (data.errors || []).forEach(function(errItem){
+    var d = document.createElement("div");
+    d.className = "err-item";
+    d.textContent = typeof errItem === "string" ? errItem : JSON.stringify(errItem);
+    content.appendChild(d);
+  });
+  if (data.error && data.status !== "succeeded") {
+    var ed = document.createElement("div");
+    ed.className = "err-item";
+    ed.textContent = JSON.stringify(data.error);
+    content.appendChild(ed);
+  }
+  (data.texts || []).forEach(function(t){
+    var d = document.createElement("div");
+    d.className = "text-item";
+    d.textContent = t;
+    content.appendChild(d);
+  });
+  renderMedia(data, content);
+  $("r_raw").textContent = JSON.stringify(data, null, 2);
+}
+
+function beginRequest(method, path){
+  if (currentCtrl) { setStatus("已有请求进行中，请等待完成或先取消"); return null; }
+  currentCtrl = new AbortController();
+  var ctrl = currentCtrl;
+  saveAuth();
+  showResult();
+  showRequestEnv();
+  $("r_path").textContent = method + " " + path;
+  $("r_badge").textContent = "请求中";
+  $("r_badge").className = "badge pending";
+  $("r_cancel").style.display = "";
+  startTs = Date.now();
+  elapsedTimer = setInterval(function(){
+    $("r_elapsed").textContent = "已用时 " + Math.round((Date.now() - startTs) / 1000) + " 秒";
+  }, 500);
+  setBusy(true);
+  setStatus("");
+  return ctrl;
+}
+
+function finishRequest(){
+  clearInterval(elapsedTimer);
+  currentCtrl = null;
+  setBusy(false);
+  $("r_elapsed").textContent = "用时 " + Math.round((Date.now() - startTs) / 1000) + " 秒";
+  $("r_cancel").style.display = "none";
+}
+
+// 本机访问免鉴权：不带 Authorization；其他机器访问需自行在网关层配置 api key。
+function requestHeaders(extra){
+  var headers = applyEnvHeader(extra || {});
+  return headers;
+}
+
+function runCall(path, body, method){
+  method = method || "POST";
+  var ctrl = beginRequest(method, path);
+  if (!ctrl) return;
+  setRequestPreview(method === "GET" ? "" : body);
+  var headers = requestHeaders({ "Content-Type": "application/json" });
+  var init = { method:method, headers:headers, signal:ctrl.signal };
+  if (method !== "GET") init.body = JSON.stringify(body);
+  fetch(baseUrl() + path, init)
+    .then(function(resp){
+      return resp.text().then(function(text){ return { status:resp.status, text:text }; });
+    })
+    .then(function(r){
+      var data = null;
+      try { data = JSON.parse(r.text); } catch(e){ data = null; }
+      renderResponse(method, path, r.status, data, r.text);
+      setStatus("");
+    })
+    .catch(function(err){
+      if (ctrl.signal.aborted) { renderSimple("请求已取消"); }
+      else { renderSimple("请求失败: " + String(err && err.message ? err.message : err)); }
+    })
+    .then(finishRequest);
+}
+
+function chatErrorMessage(data, rawText){
+  if (data && data.error) {
+    if (typeof data.error === "string") return data.error;
+    if (data.error.message) return String(data.error.message);
+    try { return JSON.stringify(data.error); } catch(e){}
+  }
+  return (rawText || "").slice(0, 2000);
+}
+
+function addUsageLine(data){
+  if (!data || !data.usage) return;
+  var line = document.createElement("div");
+  line.className = "chat-usage";
+  line.textContent = "usage: prompt=" + (data.usage.prompt_tokens || 0) +
+    " completion=" + (data.usage.completion_tokens || 0) +
+    " total=" + (data.usage.total_tokens || 0);
+  $("r_content").appendChild(line);
+}
+
+function consumeSSE(resp, onEvent){
+  var buffer = "";
+  function processChunk(chunk){
+    var lines = chunk.split("\n");
+    var dataLines = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.indexOf("data:") !== 0) continue;
+      dataLines.push(line.slice(5).replace(/^ /, ""));
+    }
+    if (!dataLines.length) return;
+    var dataText = dataLines.join("\n");
+    if (dataText === "[DONE]") { onEvent({done:true}); return; }
+    var payload = null;
+    try { payload = JSON.parse(dataText); } catch(e){ return; }
+    onEvent({payload:payload, raw:dataText});
+  }
+  function flush(final){
+    buffer = buffer.replace(/\r\n/g, "\n");
+    var index;
+    while ((index = buffer.indexOf("\n\n")) >= 0) {
+      processChunk(buffer.slice(0, index));
+      buffer = buffer.slice(index + 2);
+    }
+    if (final && buffer.trim()) {
+      processChunk(buffer);
+      buffer = "";
+    }
+  }
+  if (!resp.body || !resp.body.getReader) {
+    return resp.text().then(function(text){ buffer = text; flush(true); });
+  }
+  var reader = resp.body.getReader();
+  var decoder = new TextDecoder("utf-8");
+  function pump(){
+    return reader.read().then(function(result){
+      if (result.done) { flush(true); return; }
+      buffer += decoder.decode(result.value, {stream:true});
+      flush(false);
+      return pump();
+    });
+  }
+  return pump();
+}
+
+function runChat(body){
+  var ctrl = beginRequest("POST", "/v1/chat/completions");
+  if (!ctrl) return;
+  setRequestPreview(body);
+  var headers = requestHeaders({ "Content-Type": "application/json" });
+  var state = { content:"", el:null, raw:[], error:"" };
+  function chatEl(){
+    if (!state.el) {
+      state.el = document.createElement("div");
+      state.el.className = "chat-text";
+      $("r_content").appendChild(state.el);
+    }
+    return state.el;
+  }
+  function fail(message){
+    state.error = message;
+    $("r_badge").textContent = "失败";
+    $("r_badge").className = "badge failed";
+    var item = document.createElement("div");
+    item.className = "err-item";
+    item.textContent = message;
+    $("r_content").appendChild(item);
+  }
+  fetch(baseUrl() + "/v1/chat/completions", {
+    method:"POST", headers:headers, body:JSON.stringify(body), signal:ctrl.signal
+  }).then(function(resp){
+    $("r_http").textContent = "HTTP " + resp.status;
+    var contentType = resp.headers.get("Content-Type") || "";
+    if (contentType.indexOf("text/event-stream") >= 0) {
+      $("r_badge").textContent = "流式接收中";
+      return consumeSSE(resp, function(evt){
+        if (evt.done) return;
+        if (evt.raw) state.raw.push(evt.raw);
+        var payload = evt.payload;
+        if (payload && payload.error) {
+          var message = payload.error.message ? payload.error.message : JSON.stringify(payload.error);
+          fail(String(message));
+          return;
+        }
+        var choice = payload && payload.choices && payload.choices[0];
+        if (choice && choice.delta && choice.delta.content) {
+          state.content += choice.delta.content;
+          chatEl().textContent = state.content;
+        }
+      }).then(function(){
+        if (!state.error) {
+          $("r_badge").textContent = state.content ? "成功" : "完成（无文本）";
+          $("r_badge").className = "badge " + (state.content ? "succeeded" : "completed_without_media");
+        }
+        $("r_raw").textContent = state.raw.join("\n\n");
+        setStatus(state.error ? "对话失败" : "");
+      });
+    }
+    return resp.text().then(function(text){
+      var data = null;
+      try { data = JSON.parse(text); } catch(e){ data = null; }
+      if (resp.ok && data && data.choices && data.choices[0] && data.choices[0].message) {
+        state.content = data.choices[0].message.content || "";
+        chatEl().textContent = state.content;
+        addUsageLine(data);
+        $("r_badge").textContent = "成功";
+        $("r_badge").className = "badge succeeded";
+        $("r_raw").textContent = JSON.stringify(data, null, 2);
+        setStatus("");
+        return;
+      }
+      fail(chatErrorMessage(data, text));
+      $("r_raw").textContent = text;
+      setStatus("对话失败");
+    });
+  }).catch(function(err){
+    if (ctrl.signal.aborted) fail("请求已取消");
+    else if (!state.error) fail("请求失败: " + String(err && err.message ? err.message : err));
+  }).then(finishRequest);
+}
+
+$("r_cancel").addEventListener("click", function(){
+  if (currentCtrl) currentCtrl.abort();
+});
+$("r_copy").addEventListener("click", function(){
+  var text = $("r_raw").textContent;
+  if (!text) { setStatus("没有可复制的内容"); return; }
+  try {
+    navigator.clipboard.writeText(text).then(function(){ setStatus("已复制 JSON"); }, function(){ setStatus("复制失败，请手动从「原始响应 JSON」复制"); });
+  } catch(e){ setStatus("复制失败，请手动从「原始响应 JSON」复制"); }
+});
+
+document.querySelectorAll(".tabs button").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    document.querySelectorAll(".tabs button").forEach(function(b){ b.classList.remove("active"); });
+    document.querySelectorAll(".tabpane").forEach(function(p){ p.classList.remove("active"); });
+    btn.classList.add("active");
+    $("pane-" + btn.getAttribute("data-tab")).classList.add("active");
+  });
+});
+
+function imageBody(){
+  var prompt = $("img_prompt").value.trim();
+  if (!prompt) throw new Error("请填写提示词");
+  var body = { prompt:prompt };
+  addIf(body, "model", modelValue(MODEL_FIELDS[0]));
+  addIf(body, "style", $("img_style").value.trim());
+  addIf(body, "ratio", $("img_ratio").value);
+  addIf(body, "resolution", $("img_res").value);
+  var refs = refsArray($("img_refs").value);
+  if (refs.length) body.images = refs;
+  mergeExtra(body, $("img_extra").value);
+  return body;
+}
+
+function videoBody(){
+  var prompt = $("vid_prompt").value.trim();
+  if (!prompt) throw new Error("请填写提示词");
+  var body = { prompt:prompt };
+  addIf(body, "model", modelValue(MODEL_FIELDS[1]));
+  addIf(body, "ratio", $("vid_ratio").value);
+  addIf(body, "duration", $("vid_duration").value ? parseInt($("vid_duration").value, 10) : null);
+  addIf(body, "resolution", $("vid_res").value);
+  addIf(body, "camera_movement", $("vid_camera").value.trim());
+  var refs = refsArray($("vid_refs").value);
+  if (refs.length) body.image = refs;
+  mergeExtra(body, $("vid_extra").value);
+  return body;
+}
+
+function audioBody(refs){
+  var prompt = $("aud_prompt").value.trim();
+  if (!prompt) throw new Error("请填写音频描述 text_prompt");
+  var body = { text_prompt:prompt };
+  addIf(body, "model", modelValue(MODEL_FIELDS[2]));
+  if (refs && refs.length) body.references = refs;
+  addIf(body, "duration", $("aud_duration").value ? parseInt($("aud_duration").value, 10) : null);
+  mergeExtra(body, $("aud_extra").value);
+  return body;
+}
+
+function chatBody(){
+  var prompt = $("chat_prompt").value.trim();
+  if (!prompt) throw new Error("请填写用户消息");
+  var messages = [];
+  var system = $("chat_system").value.trim();
+  if (system) messages.push({ role:"system", content:system });
+  messages.push({ role:"user", content:prompt });
+  var body = { messages:messages, stream: $("chat_stream").value === "true" };
+  addIf(body, "model", modelValue(MODEL_FIELDS[3]));
+  mergeExtra(body, $("chat_extra").value);
+  return body;
+}
+
+$("img_go").addEventListener("click", function(){
+  try {
+    var body = isRawMode("img_mode") ? parseRawBody("img_raw") : imageBody();
+    runCall("/v1/images/generations", body);
+  } catch(e){ setStatus(String(e.message)); }
+});
+
+$("vid_go").addEventListener("click", function(){
+  try {
+    var body = isRawMode("vid_mode") ? parseRawBody("vid_raw") : videoBody();
+    runCall("/v1/videos/generations", body);
+  } catch(e){ setStatus(String(e.message)); }
+});
+
+$("aud_go").addEventListener("click", function(){
+  if (isRawMode("aud_mode")) {
+    try { runCall("/v1/audio/generations", parseRawBody("aud_raw")); }
+    catch(e){ setStatus(String(e.message)); }
+    return;
+  }
+  setStatus("读取参考音频…");
+  collectAudioFileRefs().then(function(refs){
+    runCall("/v1/audio/generations", audioBody(refs));
+  }).catch(function(e){ setStatus(String(e.message)); });
+});
+
+$("chat_go").addEventListener("click", function(){
+  try {
+    var body = isRawMode("chat_mode") ? parseRawBody("chat_raw") : chatBody();
+    runChat(body);
+  } catch(e){ setStatus(String(e.message)); }
+});
+
+// 参考图：浏览器端读成 data URL，写入生图（images）/生视频（image）表单；发送时由网关上传。
+$("ref_go").addEventListener("click", function(){
+  var file = $("reffile").files[0];
+  if (!file) { setStatus("请先选择图片文件"); return; }
+  if (file.size > IMAGE_REF_MAX_BYTES) { setStatus("参考图 " + file.name + " 超过 20 MiB"); return; }
+  setStatus("读取参考图…");
+  readImageAsDataUrl(file).then(function(dataUrl){
+    if (!dataUrl) throw new Error("参考图 " + file.name + " 读取为空");
+    // 以表单当前内容为准，避免覆盖用户手工粘贴的 URL。
+    var refs = refsArray($("img_refs").value);
+    refs.push(dataUrl);
+    attachments = refs;
+    $("img_refs").value = JSON.stringify(refs, null, 2);
+    $("vid_refs").value = JSON.stringify(refs, null, 2);
+    $("ref_count").textContent = String(refs.length);
+    $("ref_out").style.display = "";
+    $("ref_out").textContent = "已读取 " + file.name + "（" + file.size + " bytes，data URL）";
+    setStatus("已读取参考图，将随生图 images / 生视频 image 字段发送");
+  }).catch(function(e){ setStatus(String(e.message || e)); });
+});
+
+$("health_go").addEventListener("click", function(){ runCall("/health", null, "GET"); });
+$("models_go").addEventListener("click", function(){ runCall("/v1/models", null, "GET"); });
+
+// 异步视频任务：创建后每 3 秒轮询，直到 succeeded / failed / canceled。
+$("task_go").addEventListener("click", function(){
+  var body;
+  try { body = isRawMode("vid_mode") ? parseRawBody("vid_raw") : videoBody(); }
+  catch(e){ setStatus(String(e.message)); return; }
+  var ctrl = beginRequest("POST", "/v1/contents/generations/tasks");
+  if (!ctrl) return;
+  setRequestPreview(body);
+  var taskId = "";
+  function poll(){
+    $("r_path").textContent = "GET /v1/contents/generations/tasks/" + taskId;
+    $("r_badge").textContent = "轮询中";
+    $("r_badge").className = "badge pending";
+    fetch(baseUrl() + "/v1/contents/generations/tasks/" + encodeURIComponent(taskId), {
+      headers:requestHeaders({}), signal:ctrl.signal
+    }).then(function(resp){ return resp.text().then(function(text){ return { status:resp.status, text:text }; }); })
+      .then(function(r){
+        var data = null;
+        try { data = JSON.parse(r.text); } catch(e){ data = null; }
+        renderResponse("GET", "/v1/contents/generations/tasks/" + taskId, r.status, data, r.text);
+        var st = data && data.status;
+        if (st === "succeeded" || st === "failed" || st === "canceled" || r.status !== 200) {
+          setStatus(st === "succeeded" ? "异步任务完成" : "异步任务结束：" + (st || ("HTTP " + r.status)));
+          finishRequest();
+          return;
+        }
+        $("r_badge").textContent = STATUS_LABELS[st] || st || "进行中";
+        $("r_badge").className = "badge pending";
+        setTimeout(poll, 3000);
+      }).catch(function(err){
+        renderSimple(ctrl.signal.aborted ? "轮询已取消" : ("轮询失败: " + String(err && err.message ? err.message : err)));
+        finishRequest();
+      });
+  }
+  fetch(baseUrl() + "/v1/contents/generations/tasks", {
+    method:"POST", headers:requestHeaders({ "Content-Type": "application/json" }),
+    body:JSON.stringify(body), signal:ctrl.signal
+  }).then(function(resp){ return resp.text().then(function(text){ return { status:resp.status, text:text }; }); })
+    .then(function(r){
+      var data = null;
+      try { data = JSON.parse(r.text); } catch(e){ data = null; }
+      if (r.status !== 200 || !data || !data.id) {
+        renderResponse("POST", "/v1/contents/generations/tasks", r.status, data, r.text);
+        setStatus("创建任务失败");
+        finishRequest();
+        return;
+      }
+      taskId = data.id;
+      setStatus("任务已创建：" + taskId + "，每 3 秒轮询一次");
+      setTimeout(poll, 1000);
+    }).catch(function(err){
+      renderSimple(ctrl.signal.aborted ? "请求已取消" : ("请求失败: " + String(err && err.message ? err.message : err)));
+      finishRequest();
+    });
+});
+
+$("base").value = window.location.origin;
+try { $("base").value = localStorage.getItem(BASE_KEY) || window.location.origin; } catch(e){}
+try { $("exec_env").value = localStorage.getItem(ENV_KEY) || ""; } catch(e){}
+$("base").addEventListener("change", saveAuth);
+$("exec_env").addEventListener("change", saveEnv);
+
+$("aud_files").addEventListener("change", renderAudioFileSummary);
+renderAudioFileSummary();
+loadModels();
+
+REQUEST_MODES.forEach(function(item){
+  rawExamples[item.textarea] = $(item.textarea).value;
+  $(item.mode).addEventListener("change", function(){ syncRequestMode(item); });
+  $(item.reset).addEventListener("click", function(){
+    $(item.textarea).value = rawExamples[item.textarea];
+    if (item.textarea === "img_raw") imgRawTouched = false;
+    setStatus("已恢复示例 request_body");
+  });
+  syncRequestMode(item);
+});
+
+$("img_raw").addEventListener("input", function(){ imgRawTouched = true; });
+$("img_raw_sync").addEventListener("click", function(){
+  if (!syncImageRawFromForm(true)) setStatus("UI 模式内容不完整（缺提示词），无法填充");
+});
+
+pingHealth();
+})();
+</script>
+</body>
+</html>
